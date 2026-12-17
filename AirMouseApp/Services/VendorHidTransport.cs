@@ -14,6 +14,7 @@ public sealed record TelemetrySample(
     float Yaw,
     bool ClutchHeld,
     bool MacroMode,
+    bool DwellOn,
     byte ActiveDpiIdx,
     byte PhysBtnMask,
     byte FwMinor);
@@ -209,9 +210,10 @@ public sealed class VendorHidTransport : IDisposable
                         byte fwMinor = buf[10];
                         bool clutch = (status & 0x01) != 0;
                         bool macroMode = (status & 0x10) != 0;
+                        bool dwellOn = (status & 0x20) != 0;
                         byte activeDpi = (byte)((status >> 2) & 0x03);
                         TelemetryReceived?.Invoke(new TelemetrySample(
-                            pitch, roll, yaw, clutch, macroMode, activeDpi, btnMask, fwMinor));
+                            pitch, roll, yaw, clutch, macroMode, dwellOn, activeDpi, btnMask, fwMinor));
                     }
                     else if (pktType == 0x02)
                     {

@@ -268,6 +268,7 @@ public sealed class AirMouseBleService : IDisposable
 
     public Task<bool> CaptureGripZeroAsync() => _vendorHid.SendVendorCommandAsync(0x11);
     public Task<bool> AlignForwardAxisAsync() => _vendorHid.SendVendorCommandAsync(0x16);
+    public Task<bool> ToggleDwellAsync(byte dwellUnits = 255) => _vendorHid.SendVendorCommandAsync(0x17, [dwellUnits]);
     public Task<bool> RecenterBiasAsync() => _vendorHid.SendVendorCommandAsync(0x10);
     public Task<bool> SleepNowAsync() => _vendorHid.SendVendorCommandAsync(0x12);
     public Task<bool> SetModeAsync(bool macroMode) =>

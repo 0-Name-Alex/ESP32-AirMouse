@@ -97,23 +97,29 @@
 
                 <controls:Mouse3DView x:Name="Mouse3D" Grid.Row="0"/>
 
-                <!-- Quick Grip-Zero, Axis Align & Sleep Bar -->
+                <!-- Quick Grip-Zero, Axis Align, Dwell Assist & Sleep 2x2 Grid -->
                 <Grid Grid.Row="2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="8"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Button x:Name="ZeroGripBtn" Grid.Column="0" Height="36" Content="1. Zero Grip (0°)"
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Button x:Name="ZeroGripBtn" Grid.Row="0" Grid.Column="0" Height="36" Content="1. Zero Grip (0°)"
                             Style="{StaticResource PrimaryButton}" Click="ZeroGripBtn_Click" Padding="8,7"
                             ToolTip="Step 1: Hold steady in your comfortable 0° grip and click to zero Pitch &amp; Roll"/>
-                    <Button x:Name="AlignFwdBtn" Grid.Column="2" Height="36" Content="2. Align Tilt Up"
+                    <Button x:Name="AlignFwdBtn" Grid.Row="0" Grid.Column="2" Height="36" Content="2. Align Tilt Up"
                             Style="{StaticResource SecondaryButton}" Click="AlignFwdBtn_Click" Padding="8,7"
                             ToolTip="Step 2: Click, then smoothly tilt the nose UP once so Up/Down &amp; Left/Right align to your hand"/>
-                    <Button x:Name="SleepNowBtn" Grid.Column="4" Height="36" Content="Sleep"
-                            Style="{StaticResource SecondaryButton}" Click="SleepNowBtn_Click" Padding="12,7"
+                    <Button x:Name="DwellQuickBtn" Grid.Row="2" Grid.Column="0" Height="36" Content="Dwell Click: OFF"
+                            Style="{StaticResource SecondaryButton}" Click="DwellQuickBtn_Click" Padding="8,7"
+                            ToolTip="Hands-free clicking: point at any button and hold steady for 0.8s to auto Left-Click"/>
+                    <Button x:Name="SleepNowBtn" Grid.Row="2" Grid.Column="2" Height="36" Content="Sleep Now"
+                            Style="{StaticResource SecondaryButton}" Click="SleepNowBtn_Click" Padding="8,7"
                             ToolTip="Enter deep sleep immediately (press Button 4 / GPIO 25 to wake)"/>
                 </Grid>
 

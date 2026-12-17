@@ -1,7 +1,7 @@
 /*
  * ESP32 + MPU-6050 BLE Air Mouse (6 Buttons + Macro Pad + Click Assist + BLE OTA)
  *
- * Firmware v2.6
+ * Firmware v2.7
  * - Composite BLE HID (0x1812):
  *     Report ID 1: Mouse (5 buttons + X + Y + Wheel)
  *     Report ID 2: Standard Keyboard (slides & shortcuts)
@@ -29,7 +29,7 @@
 
 // ---------------- Firmware Version ----------------
 constexpr uint8_t FW_MAJOR = 2;
-constexpr uint8_t FW_MINOR = 6;
+constexpr uint8_t FW_MINOR = 7;
 constexpr gpio_num_t WAKE_BTN_GPIO = GPIO_NUM_25;  // B4 (RTC GPIO) wakes from deep sleep
 
 // ---------------- Pin Mapping ----------------
@@ -106,7 +106,8 @@ enum SwitchAction : uint8_t {
   ACT_BACKSPACE     = 34,
   ACT_SCREENSHOT    = 35,
   ACT_WIN_TAB       = 36,
-  ACT_TOGGLE_DWELL  = 37
+  ACT_TOGGLE_DWELL  = 37,
+  ACT_DOUBLE_CLICK  = 38
 };
 
 enum ConfigFlags : uint8_t {
@@ -263,7 +264,7 @@ struct VendorInputPacket {
   int16_t pitch10;   // or otaCode
   int16_t roll10;    // or otaPct
   int16_t yaw10;
-  uint8_t status;    // bit0=clutch, bit1=mpuReady, bits2..3=activeDpiIdx, bit4=macroMode
+  uint8_t status;    // bit0=clutch, bit1=mpuReady, bits2..3=activeDpiIdx, bit4=macroMode, bit5=dwellOn
   uint8_t btnMask;   // bits0..5=physical B1..B6 pressed (for live UI highlight)
   uint8_t fwMinor;
 } __attribute__((packed));
@@ -276,6 +277,7 @@ struct DebouncedButton {
   bool stablePressed;
   bool lastRawPressed;
   uint32_t lastChangeMs;
+  uint32_t lastStableMs;
 };
 
 struct Vec3 {
@@ -800,6 +802,12 @@ class VendorOutputCallbacks : public BLECharacteristicCallbacks {
       macroSyncRequested = true;
     } else if (cmd == 0x16) {
       calibrateFwdRequested = true;
+    } else if (cmd == 0x17) {
+      uint8_t val = (payloadLen >= 1) ? data[2] : 255;
+      if (val == 255) cfg.actions[8] = (cfg.actions[8] > 0) ? 0 : 8;
+      else cfg.actions[8] = (val > 30) ? 8 : val;
+      saveConfigToNVS();
+      Serial.printf("Dwell Auto-Click set via HID -> %.1fs\n", cfg.actions[8] / 10.0f);
     }
   }
 };
@@ -1016,6 +1024,20 @@ void triggerDiscreteAction(uint8_t action, int8_t &wheelAccum) {
       saveConfigToNVS();
       Serial.printf("Dwell Auto-Click -> %s\n", cfg.actions[8] > 0 ? "ON (0.8s)" : "OFF");
       break;
+    case ACT_DOUBLE_CLICK:
+      if (deviceConnected && inputMouse) {
+        for (int c = 0; c < 2; c++) {
+          MouseReport d = {(uint8_t)(lastSentButtons | 0x01), 0, 0, 0};
+          inputMouse->setValue((uint8_t *)&d, sizeof(d));
+          inputMouse->notify();
+          delay(22);
+          MouseReport u = {lastSentButtons, 0, 0, 0};
+          inputMouse->setValue((uint8_t *)&u, sizeof(u));
+          inputMouse->notify();
+          if (c == 0) delay(40);
+        }
+      }
+      break;
     default: break;
   }
 }
@@ -1082,6 +1104,7 @@ void initButtons() {
     btnState[i].stablePressed = pressed;
     btnState[i].lastRawPressed = pressed;
     btnState[i].lastChangeMs = millis();
+    btnState[i].lastStableMs = millis();
     Serial.printf("%s(GPIO%d)=%s ", btnState[i].name, btnState[i].pin, pressed ? "LOW!" : "HIGH");
   }
   Serial.println();
@@ -1102,11 +1125,21 @@ void pollInputs(uint32_t now, uint8_t &mouseButtonsMask, uint8_t &physBtnMask, b
     }
 
     uint8_t act = activeActions[i];
-    if ((now - btnState[i].lastChangeMs) >= DEBOUNCE_MS && rawPressed != btnState[i].stablePressed) {
-      btnState[i].stablePressed = rawPressed;
-      Serial.printf("BTN %s (GPIO %d): %s\n", btnState[i].name, btnState[i].pin, rawPressed ? "PRESSED" : "RELEASED");
+    // Asymmetric debounce: instant response on press (after DEBOUNCE_MS idle), full DEBOUNCE_MS hold on release
+    bool edge = false;
+    if (!btnState[i].stablePressed && rawPressed && (now - btnState[i].lastStableMs) >= DEBOUNCE_MS) {
+      btnState[i].stablePressed = true;
+      btnState[i].lastStableMs = now;
+      edge = true;
+    } else if (btnState[i].stablePressed && !rawPressed && (now - btnState[i].lastChangeMs) >= DEBOUNCE_MS) {
+      btnState[i].stablePressed = false;
+      btnState[i].lastStableMs = now;
+      edge = true;
+    }
+    if (edge) {
+      Serial.printf("BTN %s (GPIO %d): %s\n", btnState[i].name, btnState[i].pin, btnState[i].stablePressed ? "PRESSED" : "RELEASED");
 
-      if (rawPressed && act >= ACT_DPI_CYCLE) {
+      if (btnState[i].stablePressed && act >= ACT_DPI_CYCLE) {
         int8_t tmpW = 0;
         triggerDiscreteAction(act, tmpW);
         wheelSum += tmpW;
@@ -1413,17 +1446,22 @@ void loop() {
       static uint8_t prevMouseBtnMask = 0;
       static uint32_t clickFreezeStartMs = 0;
       static uint32_t releaseFreezeUntilMs = 0;
+      static int8_t histMoveX[8] = {0};
+      static int8_t histMoveY[8] = {0};
+      static uint8_t histHead = 0;
+
       uint8_t clickBits = (btnMask & 0x07);
       uint8_t prevClickBits = (prevMouseBtnMask & 0x07);
-      if (clickBits != 0 && prevClickBits == 0) {
+      bool clickPressedEdge = (clickBits != 0 && prevClickBits == 0);
+      if (clickPressedEdge) {
         clickFreezeStartMs = now;
       } else if (clickBits == 0 && prevClickBits != 0) {
-        releaseFreezeUntilMs = now + 100;
+        releaseFreezeUntilMs = now + 110;
       }
       prevMouseBtnMask = btnMask;
 
       bool clickFreeze = (cfg.flags & FLAG_CLICK_ASSIST) &&
-                         ((clickBits != 0 && (now - clickFreezeStartMs) < 180) ||
+                         ((clickBits != 0 && (now - clickFreezeStartMs) < 200) ||
                           ((int32_t)(releaseFreezeUntilMs - now) > 0));
       bool pausePointer = clutchHeld || clickFreeze || ((cfg.flags & FLAG_MACRO_MODE) && (cfg.flags & FLAG_MACRO_PAUSE));
       if (pausePointer) {
@@ -1435,8 +1473,8 @@ void loop() {
 
         float sens = getActiveSensitivity();
         float speed = sqrtf(yawRate * yawRate + pitchRate * pitchRate);
-        if (cfg.flags & FLAG_CLICK_ASSIST && speed < 14.0f) {
-          sens *= 0.55f + 0.45f * (speed / 14.0f);
+        if (cfg.flags & FLAG_CLICK_ASSIST && speed < 12.0f) {
+          sens *= 0.45f + 0.55f * (speed / 12.0f);
         }
         if (cfg.flags & FLAG_ACCEL) {
           float boost = 0.70f + fminf(speed / 90.0f, 1.4f);
@@ -1451,6 +1489,35 @@ void loop() {
 
         remX = deltaX - (float)moveX;
         remY = deltaY - (float)moveY;
+      }
+
+      // Click-Guard Backtrack: undo up to 40ms of pre-click switch-press jolt if aiming steadily beforehand
+      if (clickPressedEdge && (cfg.flags & FLAG_CLICK_ASSIST) && deviceConnected && inputMouse) {
+        int joltX = 0, joltY = 0, priorX = 0, priorY = 0;
+        for (int k = 0; k < 4; k++) {
+          uint8_t idx = (uint8_t)((histHead + 7 - k) & 7);
+          joltX += histMoveX[idx];
+          joltY += histMoveY[idx];
+        }
+        for (int k = 4; k < 8; k++) {
+          uint8_t idx = (uint8_t)((histHead + 7 - k) & 7);
+          priorX += histMoveX[idx];
+          priorY += histMoveY[idx];
+        }
+        if ((joltX != 0 || joltY != 0) &&
+            (abs(joltX) + abs(joltY) <= 22) &&
+            (abs(priorX) + abs(priorY) <= 10)) {
+          MouseReport rewindRep = {lastSentButtons, clampMouseAxis((float)-joltX), clampMouseAxis((float)-joltY), 0};
+          inputMouse->setValue((uint8_t *)&rewindRep, sizeof(rewindRep));
+          inputMouse->notify();
+          delay(4);
+        }
+        memset(histMoveX, 0, sizeof(histMoveX));
+        memset(histMoveY, 0, sizeof(histMoveY));
+      } else {
+        histMoveX[histHead] = moveX;
+        histMoveY[histHead] = moveY;
+        histHead = (uint8_t)((histHead + 1) & 7);
       }
 
       // Dwell Auto-Click Assist: point, hold steady, auto left-clicks cleanly without button shake

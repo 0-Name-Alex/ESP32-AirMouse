@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private bool _macroModeActive;
     private byte _lastBtnMask = 0xFF;
     private bool _lastModeState;
+    private bool _lastDwellState;
 
     private static readonly Brush IdleRowBg = Freeze(new SolidColorBrush(Color.FromRgb(0x0E, 0x13, 0x1D)));
     private static readonly Brush IdleRowBorder = Freeze(new SolidColorBrush(Color.FromRgb(0x22, 0x2A, 0x3A)));
@@ -161,7 +162,7 @@ public partial class MainWindow : Window
         _ble.TelemetryReceived += sample => Dispatcher.Invoke(() =>
         {
             Mouse3D.UpdateOrientation(sample.Pitch, sample.Roll, sample.Yaw, sample.ClutchHeld, sample.PhysBtnMask);
-            UpdateLiveButtonsAndMode(sample.PhysBtnMask, sample.MacroMode);
+            UpdateLiveButtonsAndMode(sample.PhysBtnMask, sample.MacroMode, sample.DwellOn);
         });
         _ble.LogMessage += msg => Dispatcher.Invoke(() => SetLog(msg));
 
@@ -276,8 +277,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void UpdateLiveButtonsAndMode(byte btnMask, bool macroMode)
+    private void UpdateLiveButtonsAndMode(byte btnMask, bool macroMode, bool dwellOn)
     {
+        if (dwellOn != _lastDwellState)
+        {
+            _lastDwellState = dwellOn;
+            UpdateDwellButtonVisual(dwellOn);
+        }
         if (btnMask == _lastBtnMask && macroMode == _lastModeState) return;
         _lastBtnMask = btnMask;
         _lastModeState = macroMode;
@@ -329,6 +335,21 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UpdateDwellButtonVisual(bool dwellOn)
+    {
+        _lastDwellState = dwellOn;
+        if (dwellOn)
+        {
+            DwellQuickBtn.Style = (Style)FindResource("PrimaryButton");
+            DwellQuickBtn.Content = "Dwell Click: ON";
+        }
+        else
+        {
+            DwellQuickBtn.Style = (Style)FindResource("SecondaryButton");
+            DwellQuickBtn.Content = "Dwell Click: OFF";
+        }
+    }
+
     private void ApplyConfigToUi(AirMouseConfig cfg)
     {
         _suppressSliderEvents = true;
@@ -359,6 +380,7 @@ public partial class MainWindow : Window
         DwellCombo.SelectedValue = DwellOptions.Any(o => o.Value == cfg.Dwell100ms)
             ? cfg.Dwell100ms
             : (byte)0;
+        UpdateDwellButtonVisual(cfg.Dwell100ms > 0);
 
         FwBadgeText.Text = $"FW v{cfg.FwMajor}.{cfg.FwMinor}";
         _suppressSliderEvents = false;
@@ -580,6 +602,7 @@ public partial class MainWindow : Window
         FlashOtaBtn.IsEnabled = !busy;
         ZeroGripBtn.IsEnabled = !busy;
         AlignFwdBtn.IsEnabled = !busy;
+        DwellQuickBtn.IsEnabled = !busy;
         SleepNowBtn.IsEnabled = !busy;
     }
 
@@ -631,6 +654,34 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             SetLog($"Axis align failed: {ex.Message}");
+        }
+    }
+
+    private async void DwellQuickBtn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            bool nextOn = !_lastDwellState;
+            byte units = nextOn
+                ? (DwellCombo.SelectedValue is byte dw && dw > 0 ? dw : (byte)8)
+                : (byte)0;
+            bool ok = await _ble.ToggleDwellAsync(units);
+            if (ok)
+            {
+                UpdateDwellButtonVisual(nextOn);
+                DwellCombo.SelectedValue = units;
+                SetLog(nextOn
+                    ? $"Dwell Auto-Click ON ({units / 10.0:0.0}s) — point & hold steady to Left-Click."
+                    : "Dwell Auto-Click OFF (manual clicks + Click-Guard Backtrack active).");
+            }
+            else
+            {
+                SetLog("Connect Air Mouse first (requires v2.7 firmware).");
+            }
+        }
+        catch (Exception ex)
+        {
+            SetLog($"Dwell toggle failed: {ex.Message}");
         }
     }
 

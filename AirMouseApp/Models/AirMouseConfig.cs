@@ -42,7 +42,8 @@ public enum SwitchAction : byte
     Backspace     = 34,
     Screenshot    = 35,
     WinTab        = 36,
-    ToggleDwell   = 37
+    ToggleDwell   = 37,
+    DoubleClick   = 38
 }
 
 [Flags]
@@ -132,7 +133,7 @@ public sealed class AirMouseConfig
     }
 
     public byte FwMajor { get; set; } = 2;
-    public byte FwMinor { get; set; } = 6;
+    public byte FwMinor { get; set; } = 7;
 
     public byte[] ToBytes()
     {
@@ -194,6 +195,7 @@ public sealed class AirMouseConfig
         new(SwitchAction.MouseLeft,    "Mouse: Left Click"),
         new(SwitchAction.MouseRight,   "Mouse: Right Click"),
         new(SwitchAction.MouseMiddle,  "Mouse: Middle Click"),
+        new(SwitchAction.DoubleClick,  "Mouse: Double-Click (1 Press)"),
         new(SwitchAction.MouseBack,    "Mouse: Back"),
         new(SwitchAction.MouseForward, "Mouse: Forward"),
         new(SwitchAction.ScrollUp,     "Mouse: Scroll Up"),
