@@ -1,0 +1,63 @@
+<UserControl x:Class="AirMouseApp.Controls.Mouse3DView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Background="#0C111B" BorderBrush="#222A3A" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+        <Grid MinHeight="250">
+            <!-- Hardware-accelerated WPF 3D Viewport -->
+            <Viewport3D x:Name="Viewport">
+                <Viewport3D.Camera>
+                    <PerspectiveCamera Position="0, 3.8, 7.6" LookDirection="0, -2.8, -7.2" UpDirection="0, 1, 0" FieldOfView="42"/>
+                </Viewport3D.Camera>
+
+                <ModelVisual3D>
+                    <ModelVisual3D.Content>
+                        <Model3DGroup>
+                            <AmbientLight Color="#6B7A96"/>
+                            <DirectionalLight Color="#FFFFFF" Direction="-0.35, -1.0, -0.45"/>
+                            <DirectionalLight Color="#38BDF8" Direction="0.8, 0.25, 0.4"/>
+                            <DirectionalLight Color="#FB923C" Direction="-0.8, 0.2, 0.4"/>
+                        </Model3DGroup>
+                    </ModelVisual3D.Content>
+                </ModelVisual3D>
+
+                <!-- Static Floor Grid & Horizon Ring -->
+                <ModelVisual3D x:Name="GridVisual"/>
+
+                <!-- Dynamic 3D Gyro Pointer Drone -->
+                <ModelVisual3D x:Name="PointerVisual"/>
+            </Viewport3D>
+
+            <!-- Top-Left HUD: Live Angles + Legend -->
+            <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,10">
+                <TextBlock Text="3D Gyro Pointer &amp; Tilt" FontSize="13" FontWeight="SemiBold" Foreground="#F1F5F9"/>
+                <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                    <Border Background="#162033" BorderBrush="#28354E" BorderThickness="1" CornerRadius="6" Padding="7,3" Margin="0,0,6,0">
+                        <TextBlock x:Name="PitchHud" Text="Pitch 0.0°" FontSize="11" Foreground="#38BDF8" FontFamily="Consolas"/>
+                    </Border>
+                    <Border Background="#162033" BorderBrush="#28354E" BorderThickness="1" CornerRadius="6" Padding="7,3" Margin="0,0,6,0">
+                        <TextBlock x:Name="RollHud" Text="Roll 0.0°" FontSize="11" Foreground="#FB923C" FontFamily="Consolas"/>
+                    </Border>
+                    <Border Background="#162033" BorderBrush="#28354E" BorderThickness="1" CornerRadius="6" Padding="7,3">
+                        <TextBlock x:Name="YawHud" Text="Yaw 0.0°" FontSize="11" Foreground="#34D399" FontFamily="Consolas"/>
+                    </Border>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                    <Ellipse Width="7" Height="7" Fill="#FB923C" Margin="0,0,4,0"/>
+                    <TextBlock Text="Left Wing" FontSize="10" Foreground="#8B9AB5" Margin="0,0,10,0"/>
+                    <Ellipse Width="7" Height="7" Fill="#38BDF8" Margin="0,0,4,0"/>
+                    <TextBlock Text="Right Wing / Nose" FontSize="10" Foreground="#8B9AB5"/>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Bottom-Left Stream Status -->
+            <Border x:Name="StreamPill" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12,10"
+                    Background="#162033" BorderBrush="#28354E" BorderThickness="1" CornerRadius="10" Padding="8,3">
+                <TextBlock x:Name="StreamText" Text="Idle Preview" FontSize="11" Foreground="#8B9AB5"/>
+            </Border>
+
+            <!-- Bottom-Right Center Button -->
+            <Button Content="Center 3D" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12,10"
+                    Style="{StaticResource SecondaryButton}" Padding="10,5" FontSize="11" Click="CenterBtn_Click"/>
+        </Grid>
+    </Border>
+</UserControl>
